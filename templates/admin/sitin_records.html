@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>CCS Admin | Sit-in Records</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='cyber.css') }}">
 </head>
 <body>
   <nav>
@@ -75,7 +75,7 @@
                 <td>{{ r['lab'] }}</td>
                 <td>{{ r['pc_number'] if r['pc_number'] else '-' }}</td>
                 <td>{{ r['session'] }}</td>
-                <td><span class="badge badge-active">Active</span></td>
+                <td><span class="badge badge-active"><span class='badge badge-active'>Active</span></span></td>
                 <td>{{ r['date'] }}</td>
                 <td>{{ r['time_in'] or '-' }}</td>
                 <td>

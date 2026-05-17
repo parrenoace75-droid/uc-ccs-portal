@@ -1,28 +1,28 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>CCS Admin | Home</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='cyber.css') }}">
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body>
-
+<div class="scanline"></div>
   <nav>
     <div class="nav-left">
       <img src="{{ url_for('static', filename='uclogo.png') }}" alt="UC" class="nav-logo">
       <img src="{{ url_for('static', filename='ccsmainlogo.png') }}" alt="CCS" class="nav-logo">
-      <span class="nav-title">College of Computer Studies Admin</span>
+      <span class="nav-title">CCS Admin</span>
     </div>
     <ul class="nav-links">
       <li><a href="{{ url_for('admin_home') }}" class="{{ 'active' if request.endpoint == 'admin_home' else '' }}">Home</a></li>
       <li><a href="{{ url_for('admin_search') }}" class="{{ 'active' if request.endpoint == 'admin_search' else '' }}">Search</a></li>
       <li><a href="{{ url_for('admin_students') }}" class="{{ 'active' if request.endpoint == 'admin_students' else '' }}">Students</a></li>
       <li><a href="{{ url_for('admin_sitin') }}" class="{{ 'active' if request.endpoint == 'admin_sitin' else '' }}">Sit-in</a></li>
-      <li><a href="{{ url_for('admin_sitin_records') }}" class="{{ 'active' if request.endpoint == 'admin_sitin_records' else '' }}">View Sit-in Records</a></li>
-      <li><a href="{{ url_for('admin_reports') }}" class="{{ 'active' if request.endpoint == 'admin_reports' else '' }}">Sit-in Reports</a></li>
-      <li><a href="{{ url_for('admin_feedback') }}" class="{{ 'active' if request.endpoint == 'admin_feedback' else '' }}">Feedback Reports</a></li>
+      <li><a href="{{ url_for('admin_sitin_records') }}" class="{{ 'active' if request.endpoint == 'admin_sitin_records' else '' }}">Records</a></li>
+      <li><a href="{{ url_for('admin_reports') }}" class="{{ 'active' if request.endpoint == 'admin_reports' else '' }}">Reports</a></li>
+      <li><a href="{{ url_for('admin_feedback') }}" class="{{ 'active' if request.endpoint == 'admin_feedback' else '' }}">Feedback</a></li>
       <li><a href="{{ url_for('admin_reservation') }}" class="{{ 'active' if request.endpoint == 'admin_reservation' else '' }}">Reservation</a></li>
       <li><a href="{{ url_for('admin_analytics') }}" class="{{ 'active' if request.endpoint == 'admin_analytics' else '' }}">Analytics</a></li>
       <li><a href="{{ url_for('admin_labrules_view') }}" class="{{ 'active' if request.endpoint == 'admin_labrules_view' else '' }}">Lab Rules</a></li>
@@ -30,23 +30,18 @@
       <li><a href="{{ url_for('admin_software') }}" class="{{ 'active' if request.endpoint == 'admin_software' else '' }}">Software</a></li>
       <li><a href="{{ url_for('admin_computers') }}" class="{{ 'active' if request.endpoint == 'admin_computers' else '' }}">Computers</a></li>
       <li>
-  <a href="{{ url_for('admin_notifications') }}" class="{{ 'active' if request.endpoint == 'admin_notifications' else '' }}">
-    Notifications
-    {% if unread_count > 0 %}
-      <span class="notification-badge">{{ unread_count }}</span>
-    {% endif %}
-  </a>
-</li>
+        <a href="{{ url_for('admin_notifications') }}" class="{{ 'active' if request.endpoint == 'admin_notifications' else '' }}">
+          Notifications{% if unread_count > 0 %}<span class="notification-badge">{{ unread_count }}</span>{% endif %}
+        </a>
+      </li>
       <li><a href="{{ url_for('logout') }}" class="btn-nav-logout">Log out</a></li>
     </ul>
-    <button id="theme-toggle" class="theme-toggle" aria-label="Toggle dark/light mode">🌙</button>
+    <button id="theme-toggle" class="theme-toggle">🌙</button>
   </nav>
 
   <main class="admin-main">
     <div class="admin-split-card">
-
-      <!-- LEFT PANEL -->
-      <div class="split-left">
+      <div class="split-left fade-up">
         <div class="split-logo-circle">
           <img src="{{ url_for('static', filename='ccsmainlogo.png') }}" alt="CCS">
         </div>
@@ -68,9 +63,8 @@
         </div>
       </div>
 
-      <!-- RIGHT PANEL -->
-      <div class="split-right">
-        <h2 class="form-title">📈 Statistics</h2>
+      <div class="split-right fade-up">
+        <div class="form-title">📈 Statistics</div>
         <div class="chart-wrap">
           <canvas id="courseChart"></canvas>
         </div>
@@ -81,16 +75,16 @@
           {% endfor %}
         </div>
 
-        <hr style="margin: 24px 0; border-color: var(--border);">
+        <hr style="margin: 24px 0; border: none; border-top: 1px solid var(--border);">
 
-        <h2 class="form-title">📣 Announcement</h2>
+        <div class="form-title">📣 Announcement</div>
         <form method="POST" action="{{ url_for('post_announcement') }}">
           <input type="hidden" name="csrf_token" value="{{ session['csrf_token'] }}">
           <textarea name="content" placeholder="New Announcement" class="announce-textarea"></textarea>
-          <button type="submit" class="btn-create" style="margin-bottom:20px;">Submit</button>
+          <button type="submit" class="btn-create" style="margin-bottom:20px;">Post Announcement</button>
         </form>
 
-        <h3 class="posted-title">Posted Announcements</h3>
+        <p class="posted-title">Posted Announcements</p>
         {% for a in announcements %}
           <div class="announce-item" style="display:flex; justify-content:space-between; align-items:flex-start;">
             <div>
@@ -99,15 +93,14 @@
             </div>
             <a href="{{ url_for('delete_announcement', id=a['id']) }}"
                class="btn-delete"
-               style="margin-left:12px; flex-shrink:0; font-size:11px; padding:4px 10px;"
+               style="margin-left:12px; flex-shrink:0;"
                onclick="return confirm('Delete this announcement?')">Delete</a>
           </div>
-          <hr style="border-color: var(--border);">
+          <hr style="border: none; border-top: 1px solid var(--border); margin: 8px 0;">
         {% else %}
           <p style="color: var(--muted); font-size:13px;">No announcements yet.</p>
         {% endfor %}
       </div>
-
     </div>
   </main>
 
@@ -119,17 +112,23 @@
       labels.push(labelSpans[i].textContent);
       data.push(parseInt(valueSpans[i].textContent));
     }
+    Chart.defaults.color = '#9090b0';
+    Chart.defaults.borderColor = 'rgba(168,85,247,0.15)';
     var ctx = document.getElementById('courseChart').getContext('2d');
     new Chart(ctx, {
       type: 'pie',
       data: {
         labels: labels,
-        datasets: [{ data: data, backgroundColor: ['#7b2fbe', '#a855f7', '#e6a817', '#4c1d95', '#d4960f'] }]
+        datasets: [{ data: data, backgroundColor: ['#7c3aed','#a855f7','#f59e0b','#4c1d95','#22d3ee'] }]
       },
-      options: { responsive: true }
+      options: {
+        responsive: true,
+        plugins: {
+          legend: { labels: { color: '#9090b0', font: { family: 'Rajdhani', size: 13 } } }
+        }
+      }
     });
   </script>
-
   <script src="{{ url_for('static', filename='script.js') }}"></script>
 </body>
 </html>

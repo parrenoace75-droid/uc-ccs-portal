@@ -4,45 +4,39 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>CCS Admin | Sit-in</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='cyber.css') }}">
 </head>
 <body>
+<div class="scanline"></div>
   <nav>
     <div class="nav-left">
       <img src="{{ url_for('static', filename='uclogo.png') }}" alt="UC" class="nav-logo">
       <img src="{{ url_for('static', filename='ccsmainlogo.png') }}" alt="CCS" class="nav-logo">
-      <span class="nav-title">College of Computer Studies Admin</span>
+      <span class="nav-title">CCS Admin</span>
     </div>
     <ul class="nav-links">
       <li><a href="{{ url_for('admin_home') }}" class="{{ 'active' if request.endpoint == 'admin_home' else '' }}">Home</a></li>
       <li><a href="{{ url_for('admin_search') }}" class="{{ 'active' if request.endpoint == 'admin_search' else '' }}">Search</a></li>
       <li><a href="{{ url_for('admin_students') }}" class="{{ 'active' if request.endpoint == 'admin_students' else '' }}">Students</a></li>
       <li><a href="{{ url_for('admin_sitin') }}" class="{{ 'active' if request.endpoint == 'admin_sitin' else '' }}">Sit-in</a></li>
-      <li><a href="{{ url_for('admin_sitin_records') }}" class="{{ 'active' if request.endpoint == 'admin_sitin_records' else '' }}">View Sit-in Records</a></li>
-      <li><a href="{{ url_for('admin_reports') }}" class="{{ 'active' if request.endpoint == 'admin_reports' else '' }}">Sit-in Reports</a></li>
-      <li><a href="{{ url_for('admin_feedback') }}" class="{{ 'active' if request.endpoint == 'admin_feedback' else '' }}">Feedback Reports</a></li>
+      <li><a href="{{ url_for('admin_sitin_records') }}" class="{{ 'active' if request.endpoint == 'admin_sitin_records' else '' }}">Records</a></li>
+      <li><a href="{{ url_for('admin_reports') }}" class="{{ 'active' if request.endpoint == 'admin_reports' else '' }}">Reports</a></li>
+      <li><a href="{{ url_for('admin_feedback') }}" class="{{ 'active' if request.endpoint == 'admin_feedback' else '' }}">Feedback</a></li>
       <li><a href="{{ url_for('admin_reservation') }}" class="{{ 'active' if request.endpoint == 'admin_reservation' else '' }}">Reservation</a></li>
       <li><a href="{{ url_for('admin_analytics') }}" class="{{ 'active' if request.endpoint == 'admin_analytics' else '' }}">Analytics</a></li>
       <li><a href="{{ url_for('admin_labrules_view') }}" class="{{ 'active' if request.endpoint == 'admin_labrules_view' else '' }}">Lab Rules</a></li>
       <li><a href="{{ url_for('admin_rewards') }}" class="{{ 'active' if request.endpoint == 'admin_rewards' else '' }}">Rewards</a></li>
       <li><a href="{{ url_for('admin_software') }}" class="{{ 'active' if request.endpoint == 'admin_software' else '' }}">Software</a></li>
       <li><a href="{{ url_for('admin_computers') }}" class="{{ 'active' if request.endpoint == 'admin_computers' else '' }}">Computers</a></li>
-      <li>
-  <a href="{{ url_for('admin_notifications') }}" class="{{ 'active' if request.endpoint == 'admin_notifications' else '' }}">
-    Notifications
-    {% if unread_count > 0 %}
-      <span class="notification-badge">{{ unread_count }}</span>
-    {% endif %}
-  </a>
-</li>
+      <li><a href="{{ url_for('admin_notifications') }}" class="{{ 'active' if request.endpoint == 'admin_notifications' else '' }}">Notifications{% if unread_count > 0 %}<span class="notification-badge">{{ unread_count }}</span>{% endif %}</a></li>
       <li><a href="{{ url_for('logout') }}" class="btn-nav-logout">Log out</a></li>
     </ul>
-    <button id="theme-toggle" class="theme-toggle" aria-label="Toggle dark/light mode">🌙</button>
+    <button id="theme-toggle" class="theme-toggle">🌙</button>
   </nav>
 
   <main class="admin-main">
     <div class="admin-split-card">
-      <div class="split-left">
+      <div class="split-left fade-up">
         <div class="split-logo-circle">
           <img src="{{ url_for('static', filename='ccsmainlogo.png') }}" alt="CCS">
         </div>
@@ -53,30 +47,27 @@
         {% endif %}
       </div>
 
-      <div class="split-right">
-        <h2 class="form-title">Start Sit-in Session</h2>
+      <div class="split-right fade-up">
+        <div class="form-title">Start Sit-in Session</div>
         <form method="POST" class="form-card">
           <input type="hidden" name="csrf_token" value="{{ session['csrf_token'] }}">
-
           <div class="form-field">
             <label>Student ID Number</label>
             <input name="idnum" placeholder="e.g. 2021-00123" required>
           </div>
-
           <div class="form-field">
             <label>Purpose</label>
             <select name="purpose" required>
-                <option value="">Select purpose</option>
-                <option>C Programming</option>
-                <option>Java</option>
-                <option>PHP</option>
-                <option>ASP.Net</option>
-                <option>C#</option>
-                <option>Research</option>
-                <option>Other</option>
+              <option value="">Select purpose</option>
+              <option>C Programming</option>
+              <option>Java</option>
+              <option>PHP</option>
+              <option>ASP.Net</option>
+              <option>C#</option>
+              <option>Research</option>
+              <option>Other</option>
             </select>
           </div>
-
           <div class="form-row">
             <div class="form-field">
               <label>Laboratory</label>
@@ -95,14 +86,11 @@
               <small id="loading-msg" style="display:none; color:var(--muted);">Loading PCs...</small>
             </div>
           </div>
-
-          <!-- PC status grid shown after lab selected -->
           <div id="pc-grid-wrap" style="display:none; margin-bottom:16px;">
-            <p style="font-size:12px; font-weight:600; color:var(--muted); margin-bottom:8px; text-transform:uppercase; letter-spacing:1px;">PC Status</p>
+            <p style="font-size:11px; font-weight:700; color:var(--muted); margin-bottom:10px; text-transform:uppercase; letter-spacing:1.5px;">PC Status Grid</p>
             <div id="pc-grid" style="display:flex; flex-wrap:wrap; gap:8px;"></div>
           </div>
-
-          <button type="submit" class="btn-create">Start Session</button>
+          <button type="submit" class="btn-create">⚡ Start Session</button>
         </form>
       </div>
     </div>
@@ -117,38 +105,24 @@
 
     labSelect.addEventListener('change', function () {
       const lab = this.value;
-      // Reset
       pcSelect.innerHTML = '<option value="">-- Select Lab First --</option>';
       pcGrid.innerHTML = '';
       pcGridWrap.style.display = 'none';
       loadingMsg.style.display = 'none';
-
       if (!lab) return;
-
-      // Show loading
       loadingMsg.style.display = 'inline';
-
       fetch('/admin/get_pcs/' + encodeURIComponent(lab))
-        .then(function (response) {
-          if (!response.ok) throw new Error('Network error');
-          return response.json();
-        })
-        .then(function (data) {
+        .then(r => { if (!r.ok) throw new Error('Network error'); return r.json(); })
+        .then(data => {
           loadingMsg.style.display = 'none';
-
           if (!data.pcs || data.pcs.length === 0) {
-            pcSelect.innerHTML = '<option value="">No PCs in this lab</option>';
-            return;
+            pcSelect.innerHTML = '<option value="">No PCs in this lab</option>'; return;
           }
-
           pcSelect.innerHTML = '<option value="">-- Choose a PC --</option>';
-
-          data.pcs.forEach(function (pc) {
+          data.pcs.forEach(pc => {
             const occupied = pc.occupied == 1;
             const unavailable = pc.status === 'Unavailable';
             const disabled = occupied || unavailable;
-
-            // Dropdown option
             const opt = document.createElement('option');
             opt.value = pc.id;
             let label = pc.pc_number;
@@ -158,61 +132,28 @@
             opt.textContent = label;
             opt.disabled = disabled;
             pcSelect.appendChild(opt);
-
-            // Visual badge
             const badge = document.createElement('div');
-            let bgColor, textColor, borderColor, icon;
-            if (occupied) {
-              bgColor = 'rgba(230,168,23,0.15)';
-              textColor = '#e6a817';
-              borderColor = '#e6a817';
-              icon = '🔴';
-            } else if (unavailable) {
-              bgColor = 'rgba(136,136,136,0.15)';
-              textColor = '#888';
-              borderColor = '#888';
-              icon = '⛔';
-            } else {
-              bgColor = 'rgba(123,47,190,0.15)';
-              textColor = '#a855f7';
-              borderColor = '#7b2fbe';
-              icon = '✅';
-            }
-            badge.style.cssText = [
-              'padding:6px 12px',
-              'border-radius:6px',
-              'font-size:12px',
-              'font-weight:600',
-              'cursor:' + (disabled ? 'not-allowed' : 'pointer'),
-              'border:2px solid ' + borderColor,
-              'background:' + bgColor,
-              'color:' + textColor,
-              'opacity:' + (disabled ? '0.6' : '1')
-            ].join(';');
-            badge.textContent = pc.pc_number + ' ' + icon;
-            badge.title = occupied ? 'In Use' : unavailable ? 'Unavailable' : 'Available';
-
+            let bg, tc, bc;
+            if (occupied) { bg='rgba(245,158,11,0.15)'; tc='#f59e0b'; bc='#f59e0b'; }
+            else if (unavailable) { bg='rgba(100,100,100,0.15)'; tc='#666'; bc='#666'; }
+            else { bg='rgba(168,85,247,0.12)'; tc='#a855f7'; bc='#7c3aed'; }
+            badge.style.cssText = `padding:6px 12px;border-radius:8px;font-size:12px;font-weight:700;cursor:${disabled?'not-allowed':'pointer'};border:2px solid ${bc};background:${bg};color:${tc};opacity:${disabled?'0.5':'1'};transition:all 0.2s;font-family:'Rajdhani',sans-serif;`;
+            badge.textContent = pc.pc_number + (occupied?' 🔴': unavailable?' ⛔':' ✅');
             if (!disabled) {
-              badge.addEventListener('click', function () {
+              badge.addEventListener('click', function() {
                 pcSelect.value = pc.id;
-                // visual highlight
-                document.querySelectorAll('#pc-grid div').forEach(b => b.style.borderWidth = '2px');
+                document.querySelectorAll('#pc-grid div').forEach(b => b.style.borderWidth='2px');
                 badge.style.borderWidth = '3px';
+                badge.style.boxShadow = '0 0 12px rgba(168,85,247,0.5)';
               });
             }
             pcGrid.appendChild(badge);
           });
-
           pcGridWrap.style.display = 'block';
         })
-        .catch(function (err) {
-          loadingMsg.style.display = 'none';
-          pcSelect.innerHTML = '<option value="">Error loading PCs</option>';
-          console.error(err);
-        });
+        .catch(err => { loadingMsg.style.display = 'none'; pcSelect.innerHTML = '<option value="">Error loading PCs</option>'; });
     });
   </script>
-
   <script src="{{ url_for('static', filename='script.js') }}"></script>
 </body>
 </html>
