@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CCS Admin | Students</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='cyber.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
 </head>
 <body>
 <div class="scanline"></div>
@@ -46,8 +46,10 @@
       <div class="split-right fade-up">
         <div class="form-title">Student Information</div>
         <div class="table-actions">
-          <a href="{{ url_for('reset_sessions') }}" class="btn-danger"
-             onclick="return confirm('Reset all sessions to 30?')">↺ Reset All Sessions</a>
+          <form action="{{ url_for('reset_sessions') }}" method="POST" style="display:inline;">
+            <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
+            <button type="submit" class="btn-danger" onclick="return confirm('Reset all sessions to 30?')">↺ Reset All Sessions</button>
+          </form>
           <a href="{{ url_for('export_students_pdf') }}" class="btn-submit" style="background: var(--purple-dim);">📄 PDF Export</a>
           <a href="{{ url_for('export_students_csv') }}" class="btn-submit" style="background: var(--gold); color:#1a1a1a;">📊 CSV Export</a>
         </div>
@@ -73,8 +75,10 @@
                 <td><span class="badge badge-active">{{ s['sessions'] }}</span></td>
                 <td style="display:flex; gap:6px; flex-wrap:wrap;">
                   <a href="{{ url_for('edit_student', id=s['id']) }}" class="btn-edit">Edit</a>
-                  <a href="{{ url_for('delete_student', id=s['id']) }}" class="btn-delete"
-                     onclick="return confirm('Delete this student?')">Delete</a>
+                  <form action="{{ url_for('delete_student', id=s['id']) }}" method="POST" style="display:inline;">
+                    <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
+                    <button type="submit" class="btn-delete" onclick="return confirm('Delete this student?')">Delete</button>
+                  </form>
                 </td>
               </tr>
               {% else %}

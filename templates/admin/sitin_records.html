@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>CCS Admin | Sit-in Records</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='cyber.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
   <nav>
@@ -79,7 +79,10 @@
                 <td>{{ r['date'] }}</td>
                 <td>{{ r['time_in'] or '-' }}</td>
                 <td>
-                  <a href="{{ url_for('end_sitin', record_id=r['id']) }}" class="btn-edit" onclick="return confirm('End this session?')">End</a>
+                  <form action="{{ url_for('end_sitin', record_id=r['id']) }}" method="POST" style="display:inline;">
+                    <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
+                    <button type="submit" class="btn-edit" onclick="return confirm('End this session?')">End</button>
+                  </form>
                 </td>
               </tr>
               {% else %}

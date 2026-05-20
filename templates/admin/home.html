@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>CCS Admin | Home</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='cyber.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body>
@@ -91,10 +91,10 @@
               <p class="announce-meta">CCS Admin | {{ a['date'] }}</p>
               <p class="announce-text">{{ a['content'] }}</p>
             </div>
-            <a href="{{ url_for('delete_announcement', id=a['id']) }}"
-               class="btn-delete"
-               style="margin-left:12px; flex-shrink:0;"
-               onclick="return confirm('Delete this announcement?')">Delete</a>
+            <form action="{{ url_for('delete_announcement', id=a['id']) }}" method="POST" style="margin-left:12px; flex-shrink:0;">
+              <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
+              <button type="submit" class="btn-delete" onclick="return confirm('Delete this announcement?')">Delete</button>
+            </form>
           </div>
           <hr style="border: none; border-top: 1px solid var(--border); margin: 8px 0;">
         {% else %}

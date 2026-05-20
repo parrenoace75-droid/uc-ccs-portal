@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>CCS Admin | Software</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='cyber.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
 
@@ -118,9 +118,10 @@
                 <td>{{ s['version'] }}</td>
                 <td>{{ s['license'] }}</td>
                 <td>
-                  <a href="{{ url_for('delete_software', sw_id=s['id']) }}"
-                     class="btn-delete"
-                     onclick="return confirm('Delete this software?')">Delete</a>
+                  <form action="{{ url_for('delete_software', sw_id=s['id']) }}" method="POST" style="display:inline;">
+                    <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
+                    <button type="submit" class="btn-delete" onclick="return confirm('Delete this software?')">Delete</button>
+                  </form>
                 </td>
               </tr>
               {% else %}

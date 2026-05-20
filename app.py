@@ -4,7 +4,7 @@ import os
 import io
 import csv
 import secrets
-from datetime import datetime
+from datetime import datetime, timedelta
 from werkzeug.security import generate_password_hash, check_password_hash
 from reportlab.lib.pagesizes import letter
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
@@ -18,7 +18,7 @@ app = Flask(
     static_folder=os.path.join(BASE_DIR, 'static'),
     template_folder=os.path.join(BASE_DIR, 'templates')
 )
-app.secret_key = 'ccs_secret_key_2026'
+app.secret_key = os.environ.get('FLASK_SECRET_KEY', 'ccs_secret_key_2026')
 
 UPLOAD_FOLDER = os.path.join(BASE_DIR, 'static', 'uploads')
 ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif', 'webp'}
@@ -177,6 +177,16 @@ def init_db():
     )''')
 
     conn.execute("INSERT OR IGNORE INTO settings (key, value) VALUES ('reservations_enabled', '1')")
+
+    # ---------- Safety indexes (race-condition guards) ----------
+    try:
+        conn.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_sitin_pc ON sitin (pc_id)')
+    except:
+        pass
+    try:
+        conn.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_sitin_student ON sitin (idnum)')
+    except:
+        pass
 
     # ---------- Seed data ----------
     if conn.execute('SELECT COUNT(*) FROM lab_rules').fetchone()[0] == 0:
@@ -394,13 +404,34 @@ def student_home():
         return redirect(url_for('login'))
     conn = get_db()
     student = conn.execute('SELECT * FROM users WHERE id=?', (session['user_id'],)).fetchone()
-    stats = conn.execute('''SELECT COUNT(*) as total,
-                            SUM((julianday(time_out||':00') - julianday(time_in||':00'))*24) as hours
-                            FROM sitin_reports WHERE idnum=? AND time_in!="" AND time_out!=""''',
-                         (student['idnum'],)).fetchone()
-    total_sessions = stats['total'] or 0
-    total_hours = round(stats['hours'] or 0, 2)
-    avg_duration = round(total_hours / total_sessions, 2) if total_sessions else 0
+
+    # --- Fixed Sit-in Summary (BUG 1 fix) ---
+    rows = conn.execute(
+        'SELECT time_in, time_out FROM sitin_reports WHERE idnum=? AND time_in != "" AND time_out != ""',
+        (student['idnum'],)
+    ).fetchall()
+
+    total_sessions = len(rows)
+    total_minutes = 0
+    longest_minutes = 0
+    for r in rows:
+        try:
+            t_in = datetime.strptime(r['time_in'], '%H:%M')
+            t_out = datetime.strptime(r['time_out'], '%H:%M')
+            delta = t_out - t_in
+            if delta.total_seconds() < 0:
+                delta += timedelta(days=1)
+            mins = delta.total_seconds() / 60
+            total_minutes += mins
+            if mins > longest_minutes:
+                longest_minutes = mins
+        except:
+            pass
+
+    total_hours = round(total_minutes / 60, 2)
+    avg_duration = round((total_minutes / total_sessions) / 60, 2) if total_sessions else 0
+    longest_session = round(longest_minutes / 60, 2)
+
     announcements = conn.execute('SELECT * FROM announcements ORDER BY id DESC').fetchall()
     lab_rules = conn.execute('SELECT * FROM lab_rules ORDER BY id').fetchall()
     testimonials = conn.execute('SELECT * FROM feedback ORDER BY id DESC LIMIT 5').fetchall()
@@ -412,7 +443,8 @@ def student_home():
                            testimonials=testimonials,
                            total_sessions=total_sessions,
                            total_hours=total_hours,
-                           avg_duration=avg_duration)
+                           avg_duration=avg_duration,
+                           longest_session=longest_session)
 
 # --- Student AJAX endpoint ---
 @app.route('/student/get_pcs/<lab_name>')
@@ -464,39 +496,41 @@ def student_reservation():
             error = 'All fields are required.'
         else:
             conn = get_db()
-            if conn.execute('''SELECT id FROM reservations
-                               WHERE idnum=? AND lab=? AND date=? AND time=? AND status!="Rejected"''',
-                            (session['user_idnum'], lab, date, time)).fetchone():
-                error = 'You already have a reservation for this slot.'
-            elif conn.execute('''SELECT id FROM reservations
-                                 WHERE lab=? AND date=? AND time=? AND status IN ("Pending","Approved")''',
-                              (lab, date, time)).fetchone():
-                error = 'This slot is already reserved by another student.'
-            else:
-                lab_row = conn.execute('SELECT id FROM laboratory WHERE lab_name=?', (lab,)).fetchone()
-                if lab_row and conn.execute('SELECT COUNT(*) FROM computer_units WHERE lab_id=? AND status="Available"',
-                                            (lab_row['id'],)).fetchone()[0] == 0:
-                    error = 'No available computers in this lab.'
+            try:
+                if conn.execute('''SELECT id FROM reservations
+                                   WHERE idnum=? AND lab=? AND date=? AND time=? AND status!="Rejected"''',
+                                (session['user_idnum'], lab, date, time)).fetchone():
+                    error = 'You already have a reservation for this slot.'
+                elif conn.execute('''SELECT id FROM reservations
+                                     WHERE lab=? AND date=? AND time=? AND status IN ("Pending","Approved")''',
+                                  (lab, date, time)).fetchone():
+                    error = 'This slot is already reserved by another student.'
                 else:
-                    conn.execute('''INSERT INTO reservations (idnum, name, lab, purpose, date, time, pc_id)
-                                    VALUES (?, ?, ?, ?, ?, ?, ?)''',
-                                 (session['user_idnum'], session['user_name'],
-                                  lab, purpose, date, time, pc_id if pc_id else None))
-                    # Notify the student
-                    conn.execute('''INSERT INTO notifications (idnum, title, message, is_read)
-                                    VALUES (?, ?, ?, 0)''',
-                                 (session['user_idnum'], 'Reservation Submitted',
-                                  f'Your reservation for {lab} on {date} at {time} is pending.'))
-                    # Notify the admin
-                    admin_idnum = conn.execute('SELECT idnum FROM users WHERE email="admin@ccs.com"').fetchone()['idnum']
-                    conn.execute('''INSERT INTO notifications (idnum, title, message, is_read)
-                                    VALUES (?, ?, ?, 0)''',
-                                 (admin_idnum, 'New Reservation',
-                                  f'{session["user_name"]} reserved {lab} on {date} at {time}.'))
-                    conn.commit()
-                    flash('Reservation submitted!', 'success')
-                    return redirect(url_for('student_reservation'))
-            conn.close()
+                    lab_row = conn.execute('SELECT id FROM laboratory WHERE lab_name=?', (lab,)).fetchone()
+                    if lab_row and conn.execute('SELECT COUNT(*) FROM computer_units WHERE lab_id=? AND status="Available"',
+                                                (lab_row['id'],)).fetchone()[0] == 0:
+                        error = 'No available computers in this lab.'
+                    else:
+                        conn.execute('''INSERT INTO reservations (idnum, name, lab, purpose, date, time, pc_id)
+                                        VALUES (?, ?, ?, ?, ?, ?, ?)''',
+                                     (session['user_idnum'], session['user_name'],
+                                      lab, purpose, date, time, pc_id if pc_id else None))
+                        # Notify the student
+                        conn.execute('''INSERT INTO notifications (idnum, title, message, is_read)
+                                        VALUES (?, ?, ?, 0)''',
+                                     (session['user_idnum'], 'Reservation Submitted',
+                                      f'Your reservation for {lab} on {date} at {time} is pending.'))
+                        # Notify the admin
+                        admin_idnum = conn.execute('SELECT idnum FROM users WHERE email="admin@ccs.com"').fetchone()['idnum']
+                        conn.execute('''INSERT INTO notifications (idnum, title, message, is_read)
+                                        VALUES (?, ?, ?, 0)''',
+                                     (admin_idnum, 'New Reservation',
+                                      f'{session["user_name"]} reserved {lab} on {date} at {time}.'))
+                        conn.commit()
+                        flash('Reservation submitted!', 'success')
+                        return redirect(url_for('student_reservation'))
+            finally:
+                conn.close()
 
     conn = get_db()
     labs = conn.execute('SELECT * FROM laboratory ORDER BY lab_name').fetchall()
@@ -621,7 +655,10 @@ def student_history():
                 t_in = datetime.strptime(r['time_in'], '%H:%M')
                 t_out = datetime.strptime(r['time_out'], '%H:%M')
                 delta = t_out - t_in
-                hours, remainder = divmod(delta.seconds, 3600)
+                if delta.total_seconds() < 0:
+                    delta += timedelta(days=1)
+                total_secs = int(delta.total_seconds())
+                hours, remainder = divmod(total_secs, 3600)
                 minutes = remainder // 60
                 duration = f'{hours}h {minutes:02d}m'
             except:
@@ -721,7 +758,7 @@ def post_announcement():
         conn.close()
     return redirect(url_for('admin_home'))
 
-@app.route('/admin/announcement/delete/<int:id>')
+@app.route('/admin/announcement/delete/<int:id>', methods=['POST'])
 def delete_announcement(id):
     if not admin_required():
         return redirect(url_for('login'))
@@ -764,7 +801,7 @@ def edit_student(id):
     conn.close()
     return render_template('admin/edit_student.html', student=student)
 
-@app.route('/admin/students/delete/<int:id>')
+@app.route('/admin/students/delete/<int:id>', methods=['POST'])
 def delete_student(id):
     if not admin_required():
         return redirect(url_for('login'))
@@ -774,7 +811,7 @@ def delete_student(id):
     conn.close()
     return redirect(url_for('admin_students'))
 
-@app.route('/admin/students/reset_sessions')
+@app.route('/admin/students/reset_sessions', methods=['POST'])
 def reset_sessions():
     if not admin_required():
         return redirect(url_for('login'))
@@ -832,37 +869,40 @@ def admin_sitin():
             error = 'All fields are required.'
         else:
             conn = get_db()
-            student = conn.execute('SELECT * FROM users WHERE idnum=?', (idnum,)).fetchone()
-            if not student:
-                error = 'Student ID not found.'
-            elif student['sessions'] <= 0:
-                error = 'No sessions left.'
-            elif pc_id:
-                pc = conn.execute('SELECT * FROM computer_units WHERE id=?', (pc_id,)).fetchone()
-                if not pc:
-                    error = 'Invalid PC selected.'
-                elif pc['status'] == 'Unavailable':
-                    error = 'Selected PC is unavailable.'
-                elif conn.execute('SELECT id FROM sitin WHERE pc_id=?', (pc_id,)).fetchone():
-                    error = 'That PC is already in use.'
+            try:
+                student = conn.execute('SELECT * FROM users WHERE idnum=?', (idnum,)).fetchone()
+                if not student:
+                    error = 'Student ID not found.'
+                elif student['sessions'] <= 0:
+                    error = 'No sessions left.'
+                elif conn.execute('SELECT id FROM sitin WHERE idnum=?', (idnum,)).fetchone():
+                    error = 'This student already has an active sit-in session.'
+                elif pc_id:
+                    pc = conn.execute('SELECT * FROM computer_units WHERE id=?', (pc_id,)).fetchone()
+                    if not pc:
+                        error = 'Invalid PC selected.'
+                    elif pc['status'] == 'Unavailable':
+                        error = 'Selected PC is unavailable.'
+                    elif conn.execute('SELECT id FROM sitin WHERE pc_id=?', (pc_id,)).fetchone():
+                        error = 'That PC is already in use.'
+                    else:
+                        time_in = datetime.now().strftime('%H:%M')
+                        conn.execute('''INSERT INTO sitin (idnum, name, purpose, lab, session, time_in, pc_id)
+                                        VALUES (?, ?, ?, ?, ?, ?, ?)''',
+                                     (idnum, student['firstname']+' '+student['lastname'],
+                                      purpose, lab, student['sessions'], time_in, pc_id))
+                        conn.execute('UPDATE users SET sessions = sessions - 1 WHERE idnum=?', (idnum,))
+                        conn.execute('''INSERT INTO notifications (idnum, title, message, is_read)
+                                        VALUES (?, ?, ?, 0)''',
+                                     (idnum, 'New Sit-in Session',
+                                      f'You have been registered for {purpose} in {lab}.'))
+                        conn.commit()
+                        flash('Sit-in started.', 'success')
+                        return redirect(url_for('admin_sitin'))
                 else:
-                    time_in = datetime.now().strftime('%H:%M')
-                    conn.execute('''INSERT INTO sitin (idnum, name, purpose, lab, session, time_in, pc_id)
-                                    VALUES (?, ?, ?, ?, ?, ?, ?)''',
-                                 (idnum, student['firstname']+' '+student['lastname'],
-                                  purpose, lab, student['sessions'], time_in, pc_id))
-                    conn.execute('UPDATE users SET sessions = sessions - 1 WHERE idnum=?', (idnum,))
-                    conn.execute('''INSERT INTO notifications (idnum, title, message, is_read)
-                                    VALUES (?, ?, ?, 0)''',
-                                 (idnum, 'New Sit-in Session',
-                                  f'You have been registered for {purpose} in {lab}.'))
-                    conn.commit()
-                    flash('Sit-in started.', 'success')
-                    conn.close()
-                    return redirect(url_for('admin_sitin'))
-            else:
-                error = 'Please select a PC.'
-            conn.close()
+                    error = 'Please select a PC.'
+            finally:
+                conn.close()
 
     conn = get_db()
     labs = conn.execute('SELECT * FROM laboratory ORDER BY lab_name').fetchall()
@@ -884,7 +924,7 @@ def admin_sitin_records():
     conn.close()
     return render_template('admin/sitin_records.html', records=records)
 
-@app.route('/admin/sitin/end/<int:record_id>')
+@app.route('/admin/sitin/end/<int:record_id>', methods=['POST'])
 def end_sitin(record_id):
     if not admin_required():
         return redirect(url_for('login'))
@@ -916,7 +956,7 @@ def admin_reports():
     conn.close()
     return render_template('admin/reports.html', records=records)
 
-@app.route('/admin/reports/delete/<int:record_id>')
+@app.route('/admin/reports/delete/<int:record_id>', methods=['POST'])
 def delete_sitin_report(record_id):
     if not admin_required():
         return redirect(url_for('login'))
@@ -926,7 +966,7 @@ def delete_sitin_report(record_id):
     conn.close()
     return redirect(url_for('admin_reports'))
 
-@app.route('/admin/reports/clear')
+@app.route('/admin/reports/clear', methods=['POST'])
 def clear_sitin_reports():
     if not admin_required():
         return redirect(url_for('login'))
@@ -971,34 +1011,59 @@ def toggle_reservation():
     flash(f"Reservations have been {status_text}.", "success")
     return redirect(url_for('admin_reservation'))
 
-@app.route('/admin/reservation/approve/<int:reservation_id>')
+@app.route('/admin/reservation/approve/<int:reservation_id>', methods=['POST'])
 def approve_reservation(reservation_id):
     if not admin_required():
         return redirect(url_for('login'))
     conn = get_db()
     reservation = conn.execute('SELECT * FROM reservations WHERE id=?', (reservation_id,)).fetchone()
     if reservation:
-        conn.execute("UPDATE reservations SET status='Approved' WHERE id=?", (reservation_id,))
         student = conn.execute('SELECT * FROM users WHERE idnum=?', (reservation['idnum'],)).fetchone()
-        if student and student['sessions'] > 0:
+        pc_id = reservation['pc_id'] if 'pc_id' in reservation.keys() else None
+        error = None
+
+        if reservation['status'] != 'Pending':
+            error = 'This reservation has already been processed.'
+        elif not student:
+            error = 'Student account was not found.'
+        elif student['sessions'] <= 0:
+            error = 'Student has no sessions left.'
+        elif conn.execute('SELECT id FROM sitin WHERE idnum=?', (reservation['idnum'],)).fetchone():
+            error = 'Student already has an active sit-in session.'
+        elif pc_id:
+            pc = conn.execute('SELECT * FROM computer_units WHERE id=?', (pc_id,)).fetchone()
+            if not pc:
+                error = 'Selected PC no longer exists.'
+            elif pc['status'] == 'Unavailable':
+                error = 'Selected PC is unavailable.'
+            elif conn.execute('SELECT id FROM sitin WHERE pc_id=?', (pc_id,)).fetchone():
+                error = 'Selected PC is already in use.'
+
+        if error:
+            flash(error, 'error')
+        else:
             time_in = datetime.now().strftime('%H:%M')
-            pc_id = reservation['pc_id'] if 'pc_id' in reservation.keys() else None
-            conn.execute('''INSERT INTO sitin (idnum, name, purpose, lab, session, time_in, pc_id)
-                            VALUES (?, ?, ?, ?, ?, ?, ?)''',
-                         (reservation['idnum'], reservation['name'],
-                          reservation['purpose'], reservation['lab'],
-                          student['sessions'], time_in, pc_id))
-            conn.execute('UPDATE users SET sessions = sessions - 1 WHERE idnum=?', (reservation['idnum'],))
-        conn.execute('''INSERT INTO notifications (idnum, title, message, is_read)
-                        VALUES (?, ?, ?, 0)''',
-                     (reservation['idnum'], 'Reservation Approved',
-                      f'Your reservation for {reservation["lab"]} on {reservation["date"]} has been approved.'))
-        conn.commit()
-        flash('Reservation approved.', 'success')
+            try:
+                conn.execute('''INSERT INTO sitin (idnum, name, purpose, lab, session, time_in, pc_id)
+                                VALUES (?, ?, ?, ?, ?, ?, ?)''',
+                             (reservation['idnum'], reservation['name'],
+                              reservation['purpose'], reservation['lab'],
+                              student['sessions'], time_in, pc_id))
+                conn.execute("UPDATE reservations SET status='Approved' WHERE id=?", (reservation_id,))
+                conn.execute('UPDATE users SET sessions = sessions - 1 WHERE idnum=?', (reservation['idnum'],))
+                conn.execute('''INSERT INTO notifications (idnum, title, message, is_read)
+                                VALUES (?, ?, ?, 0)''',
+                             (reservation['idnum'], 'Reservation Approved',
+                              f'Your reservation for {reservation["lab"]} on {reservation["date"]} has been approved.'))
+                conn.commit()
+                flash('Reservation approved.', 'success')
+            except sqlite3.IntegrityError:
+                conn.rollback()
+                flash('Unable to approve because the student or PC is already active.', 'error')
     conn.close()
     return redirect(url_for('admin_reservation'))
 
-@app.route('/admin/reservation/reject/<int:reservation_id>')
+@app.route('/admin/reservation/reject/<int:reservation_id>', methods=['POST'])
 def reject_reservation(reservation_id):
     if not admin_required():
         return redirect(url_for('login'))
@@ -1015,7 +1080,7 @@ def reject_reservation(reservation_id):
     conn.close()
     return redirect(url_for('admin_reservation'))
 
-@app.route('/admin/reservation/delete/<int:reservation_id>')
+@app.route('/admin/reservation/delete/<int:reservation_id>', methods=['POST'])
 def delete_reservation(reservation_id):
     if not admin_required():
         return redirect(url_for('login'))
@@ -1025,7 +1090,7 @@ def delete_reservation(reservation_id):
     conn.close()
     return redirect(url_for('admin_reservation'))
 
-@app.route('/admin/reservation/clear')
+@app.route('/admin/reservation/clear', methods=['POST'])
 def clear_reservations():
     if not admin_required():
         return redirect(url_for('login'))
@@ -1053,7 +1118,10 @@ def admin_analytics():
         try:
             t_in = datetime.strptime(r['time_in'], '%H:%M')
             t_out = datetime.strptime(r['time_out'], '%H:%M')
-            diff = (t_out - t_in).seconds / 3600
+            delta = t_out - t_in
+            if delta.total_seconds() < 0:
+                delta += timedelta(days=1)
+            diff = delta.total_seconds() / 3600
             total_hours += diff
             if diff > longest_session:
                 longest_session = diff
@@ -1110,7 +1178,7 @@ def admin_labrules_view():
     conn.close()
     return render_template('admin/labrules.html', rules=rules)
 
-@app.route('/admin/labrules/delete/<int:rule_id>')
+@app.route('/admin/labrules/delete/<int:rule_id>', methods=['POST'])
 def delete_labrule(rule_id):
     if not admin_required():
         return redirect(url_for('login'))
@@ -1211,7 +1279,7 @@ def admin_mark_all_notifications_read():
     flash('All notifications marked as read.', 'info')
     return redirect(url_for('admin_notifications'))
 
-@app.route('/admin/notifications/delete/<int:notif_id>')
+@app.route('/admin/notifications/delete/<int:notif_id>', methods=['POST'])
 def delete_notification(notif_id):
     if not admin_required():
         return redirect(url_for('login'))
@@ -1220,6 +1288,47 @@ def delete_notification(notif_id):
     conn.commit()
     conn.close()
     return redirect(url_for('admin_notifications'))
+
+# ---------- Lab CRUD ----------
+@app.route('/admin/labs', methods=['GET', 'POST'])
+def admin_labs():
+    if not admin_required():
+        return redirect(url_for('login'))
+    error = success = None
+    if request.method == 'POST':
+        lab_name = request.form.get('lab_name', '').strip()
+        description = request.form.get('description', '').strip()
+        if not lab_name:
+            error = 'Lab name is required.'
+        else:
+            conn = get_db()
+            try:
+                conn.execute('INSERT INTO laboratory (lab_name, description) VALUES (?, ?)', (lab_name, description))
+                conn.commit()
+                success = f'Laboratory "{lab_name}" created.'
+            except sqlite3.IntegrityError:
+                error = 'A lab with that name already exists.'
+            conn.close()
+
+    conn = get_db()
+    labs = conn.execute('''SELECT l.*, COUNT(cu.id) as pc_count
+                           FROM laboratory l
+                           LEFT JOIN computer_units cu ON cu.lab_id = l.id
+                           GROUP BY l.id ORDER BY l.lab_name''').fetchall()
+    conn.close()
+    return render_template('admin/labs.html', labs=labs, error=error, success=success)
+
+@app.route('/admin/labs/delete/<int:lab_id>', methods=['POST'])
+def delete_lab(lab_id):
+    if not admin_required():
+        return redirect(url_for('login'))
+    conn = get_db()
+    conn.execute('DELETE FROM computer_units WHERE lab_id=?', (lab_id,))
+    conn.execute('DELETE FROM laboratory WHERE id=?', (lab_id,))
+    conn.commit()
+    conn.close()
+    flash('Laboratory deleted.', 'info')
+    return redirect(url_for('admin_labs'))
 
 # ---------- Software / Lab management ----------
 @app.route('/admin/software', methods=['GET', 'POST'])
@@ -1288,7 +1397,7 @@ def import_software():
         
     return redirect(url_for('admin_software'))
 
-@app.route('/admin/software/delete/<int:sw_id>')
+@app.route('/admin/software/delete/<int:sw_id>', methods=['POST'])
 def delete_software(sw_id):
     if not admin_required():
         return redirect(url_for('login'))
